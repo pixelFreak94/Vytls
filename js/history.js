@@ -50,10 +50,10 @@ function moveCell(k, goal) {
   if (!k || !k.startedAt) return el('span', { class: 'hg-cell hg-none', text: '–', 'aria-label': 'not logged' });
   if (k.outcome === 'reached' && k.endedAt) {
     const min = Math.max(1, Math.round((k.endedAt - k.startedAt) / 60000));
-    return el('span', { class: 'hg-cell hg-num hg-reached', text: String(min), 'aria-label': `${goal} movements in ${min} minutes` });
+    return el('span', { class: 'hg-cell hg-num hg-reached', text: String(min), 'aria-label': `${goal} movements in ${min} minutes${k.late ? ', added later' : ''}` });
   }
   if (k.outcome === 'window-expired') {
-    return el('span', { class: 'hg-cell hg-num hg-expired', text: `${(k.taps || []).length}/${goal}`, 'aria-label': `window passed, ${(k.taps || []).length} of ${goal}` });
+    return el('span', { class: 'hg-cell hg-num hg-expired', text: `${store.kickCount(k)}/${goal}`, 'aria-label': `window passed, ${store.kickCount(k)} of ${goal}${k.late ? ', added later' : ''}` });
   }
   return el('span', { class: 'hg-cell hg-none', text: '–', 'aria-label': 'not completed' });
 }

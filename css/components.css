@@ -512,7 +512,7 @@ button.node-hit:focus-visible { outline: var(--focus-ring-w) solid var(--focus-r
 .food-row .field-input { flex: 1 1 auto; min-width: 0; min-height: var(--hit-min); }
 .food-add, .food-remove, .food-chip { min-height: var(--hit-min); }
 .food-suggest { display: flex; flex-wrap: wrap; gap: var(--food-gap); }
-.food-suggest[hidden] { display: none; }
+.food-suggest[hidden], .field[hidden] { display: none; }
 .food-chip {
   padding: 0 var(--sp-4); border: 0; border-radius: var(--r-pill); background: var(--food-chip-bg);
   font: inherit; font-size: var(--fs-body); color: var(--t-primary); cursor: pointer; -webkit-tap-highlight-color: transparent;

@@ -104,6 +104,7 @@ icons/                app icons
           finishedAt,
           sugar: { value, at },
           kicks: { startedAt, taps: [timestamps], endedAt, outcome, leftAt },  // leftAt: she left a running count
+                                                    // a late entry adds late: true, count, enteredAt, and taps: [] (§5)
           snacks: [{ at, foods: [], note }]          // eaten after this meal; v3
         }
       }
@@ -130,7 +131,8 @@ Design: manual §28.6.
 - "End early" asks for confirmation and saves outcome `ended-early`. An early end with fewer than 5 is not counted as a completed session, is shown as incomplete in History, and triggers A4 (§6).
 - Only one session can run at a time.
 - The iPhone back swipe does nothing on the counter. "Leave" closes the screen; the count keeps its taps and keeps running on its timestamps (A1 still fires on time), and she returns to it from Today. It does not reopen by itself at launch.
-- An unfinished count (`ended-early`) on today can be counted again (a fresh count replaces it) or cleared. Finished counts (`reached`, `window-expired`) are never edited: they feed the alerts.
+- An unfinished count (`ended-early`) on today can be counted again (a fresh count replaces it) or cleared. Finished live counts (`reached`, `window-expired`) are never edited: they feed the alerts.
+- On a past day, a count can be added later by hand: start time, movements (up to the goal) and, at the goal, minutes taken. Below the goal it is saved as `window-expired`. It is marked "added later" everywhere, can be edited or deleted, raises A1 or A2 on save like a live count, and is never part of A2's "usual" (DECISIONS 59).
 
 ## 6. Alerts (safety-critical)
 
@@ -143,7 +145,7 @@ Triggers:
 | # | Trigger | Rule |
 |---|---|---|
 | A1 | Goal not reached | A session's window passes with fewer than 5 taps. Fires when the window ends if the app is open, otherwise the moment the app is next opened. |
-| A2 | Slower than her usual | A session reaches 5, but took more than twice her median time over her last 7 completed sessions, and more than 15 minutes longer than that median. Needs at least 5 completed sessions before it can fire. |
+| A2 | Slower than her usual | A session reaches 5, but took more than twice her median time over her last 7 completed live sessions (late entries excluded), and more than 15 minutes longer than that median. Needs at least 5 completed sessions before it can fire. |
 | A3 | She notices it herself | A permanent "Baby moving less than usual?" control on Today (a small red circle, DECISIONS 53) and on the counter (a full-width pill) opens the alert screen directly. |
 | A4 | Ended early below the goal | Ending a session early with fewer than 5 taps asks "Is the baby moving less than usual?". Yes opens the alert screen; No closes the session as incomplete. |
 

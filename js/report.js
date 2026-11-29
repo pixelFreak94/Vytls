@@ -74,6 +74,11 @@ const above = (kind, v) => {
 
 function moveText(k) {
   if (!k || !k.startedAt) return null;
+  if (k.late) return `${moveTextLive(k)} (added later)`;
+  return moveTextLive(k);
+}
+
+function moveTextLive(k) {
   if (!k.endedAt || !k.outcome) return 'incomplete';
   if (k.outcome === 'reached') return `${Math.max(1, Math.round((k.endedAt - k.startedAt) / 60000))} min`;
   return OUTCOME_LABEL[k.outcome] ?? 'incomplete';

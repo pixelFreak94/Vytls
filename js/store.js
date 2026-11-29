@@ -207,6 +207,9 @@ export function updateDay(key, fn) {
   });
 }
 
+/** How many movements a count holds: its taps, or the number typed for a late entry. */
+export function kickCount(k) { return k?.late ? (k.count ?? 0) : (k?.taps?.length ?? 0); }
+
 /** A meal's dishes ({ name, foods }); an empty list if none. */
 export function dishesOf(m) { return m?.dishes ?? []; }
 

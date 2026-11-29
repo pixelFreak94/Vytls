@@ -4,6 +4,7 @@
 
 import * as store from './store.js';
 import { openCounter, resumeIfRunning, clearUnfinished } from './kicks.js';
+import { onCountEnded } from './alerts.js';
 
 const HOUR = 3600000;
 const TEST_AFTER = 2 * HOUR;               // sugar test: meal finished + 2 hours (DEV_PLAN §2)
@@ -52,7 +53,7 @@ function buildNodes(day, now, past) {
     const m = day.meals[meal];
     const testAt = m.finishedAt ? m.finishedAt + TEST_AFTER : null;
     nodes.push({ id: `${meal}-meal`, kind: 'meal', meal, done: !!m.finishedAt, rec: m });
-    nodes.push({ id: `${meal}-kicks`, kind: 'kicks', meal, done: !!m.kicks?.endedAt, rec: m.kicks });
+    nodes.push({ id: `${meal}-kicks`, kind: 'kicks', meal, done: !!m.kicks?.endedAt, rec: m.kicks, past });
     nodes.push({
       id: `${meal}-sugar`, kind: 'sugar', meal, done: m.sugar?.value != null, rec: m.sugar,
       testAt, due: !past && m.sugar?.value == null && testAt != null && now >= testAt,
@@ -86,7 +87,7 @@ function valueChip(n) {
     return chip('chip--settled', el('span', { class: 'chip-mark', 'aria-hidden': 'true', text: '✓' }), String(v));
   }
   if (n.kind === 'kicks') {
-    const taps = n.rec.taps?.length ?? 0;
+    const taps = store.kickCount(n.rec);
     if (n.rec.outcome === 'window-expired') return chip('chip--passed', `${taps} of ${store.get().settings.kicks.goal}`);
     if (n.rec.outcome === 'ended-early') return chip('chip--dash', `${taps} · incomplete`);
     return chip('chip--settled', el('span', { class: 'chip-mark', 'aria-hidden': 'true', text: '✓' }), String(taps));
@@ -105,9 +106,10 @@ function labelFor(n) {
     const k = n.rec;
     if (k?.startedAt && !k.endedAt) return `${k.leftAt ? 'still counting' : 'counting'} · ${k.taps.length} of ${store.get().settings.kicks.goal}`;
     if (!n.done) return 'not logged';
-    if (k.outcome === 'window-expired') return 'window passed';
-    if (k.outcome === 'ended-early') return 'unfinished · tap to count again';
-    return `${k.taps.length} in ${Math.max(1, Math.round((k.endedAt - k.startedAt) / 60000))} min`;
+    if (k.outcome === 'ended-early') return `unfinished · tap to ${n.past ? 'add it later' : 'count again'}`;
+    const late = k.late ? ' · added later' : '';
+    if (k.outcome === 'window-expired') return `window passed${late}`;
+    return `${store.kickCount(k)} in ${Math.max(1, Math.round((k.endedAt - k.startedAt) / 60000))} min${late}`;
   }
   if (n.done) return hhmm(n.rec.at);
   if (n.testAt) return `${n.due ? 'due now · ' : ''}test at ${hhmm(n.testAt)}`;
@@ -198,12 +200,17 @@ function nodeRow(n, state) {
 
 /** Whether a step can be opened. Past entries are kept once logged (DECISIONS 32). Movements are
  *  counted live, so only today: an open step, a running count, or an unfinished one (counted again). */
+const running = (k) => !!(k?.startedAt && !k.endedAt);
 const editableAnyDay = (n) => n.kind === 'meal' || n.kind === 'snack';
 
 function canTap(n, key) {
   const past = key < store.todayKey();
   if (editableAnyDay(n)) return true;   // a wrong dish or time can be fixed on any day (owner, 0.8.0)
-  if (n.kind === 'kicks') return !past && (!n.done || n.rec?.outcome === 'ended-early');
+  if (n.kind === 'kicks') {
+    // past days: a count can be added later by hand, and a late one fixed (owner, 0.8.1; DECISIONS 59)
+    if (past) return !running(n.rec) && (!n.done || n.rec?.outcome === 'ended-early' || !!n.rec?.late);
+    return !n.done || n.rec?.outcome === 'ended-early';
+  }
   return !(past && n.done);
 }
 
@@ -346,7 +353,8 @@ function closeSheet(returnTo) {
 function openFor(n, key, back) {
   if (!store.canLog()) return;
   if (n.kind === 'kicks') {
-    if (n.rec?.outcome === 'ended-early') openUnfinishedSheet(n, key, back);
+    if (key < store.todayKey() && !running(n.rec)) openLateSheet(n, key, back);
+    else if (n.rec?.outcome === 'ended-early') openUnfinishedSheet(n, key, back);
     else if (!openCounter(key, n.meal)) resumeIfRunning();
   } else if (n.kind === 'meal') openMealSheet(n, key, back);
   else if (n.kind === 'snack') openSnackSheet(n, key, back);
@@ -413,7 +421,7 @@ export function openDaySheet(key, { returnTo } = {}) {
   const goal = store.get().settings.kicks.goal;
   const open = (n) => {
     // the counter is a full screen of its own: the card closes first
-    if (n.kind === 'kicks' && n.rec?.outcome !== 'ended-early') { closeSheet(); openFor(n, key); }
+    if (n.kind === 'kicks' && n.rec?.outcome !== 'ended-early' && !(past && !running(n.rec))) { closeSheet(); openFor(n, key); }
     else openFor(n, key, again);
   };
 
@@ -429,8 +437,8 @@ export function openDaySheet(key, { returnTo } = {}) {
       const k = n.rec;
       if (!k.endedAt) { text = `${k.taps.length}/${goal}…`; }
       else if (k.outcome === 'reached') { text = `${Math.max(1, Math.round((k.endedAt - k.startedAt) / 60000))} min`; cls = 'hg-reached'; }
-      else if (k.outcome === 'window-expired') { text = `${k.taps.length}/${goal}`; cls = 'hg-expired'; }
-      else { text = `${k.taps.length}/${goal}`; cls = 'dc-unfinished'; }
+      else if (k.outcome === 'window-expired') { text = `${store.kickCount(k)}/${goal}`; cls = 'hg-expired'; }
+      else { text = `${store.kickCount(k)}/${goal}`; cls = 'dc-unfinished'; }
     }
     const can = store.canLog() && canTap(n, key);
     if (can && text === '–') { text = '+'; cls = 'dc-add'; }
@@ -647,6 +655,72 @@ function foodsField(items, id = 'sheet-food') {
   add.addEventListener('click', () => { addFood(input.value); input.focus(); });
   paint();
   return { wrap, add: addFood, input };
+}
+
+const intField = (id, label, unit) => {
+  const input = el('input', {
+    class: 'field-input', id, type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', spellcheck: 'false',
+  });
+  const note = el('p', { class: 'field-note', role: 'status', hidden: true });
+  const wrap = el('div', { class: 'field' },
+    el('label', { class: 'field-label', for: id, text: label }),
+    el('div', { class: 'field-row' }, input, ...(unit ? [el('span', { class: 'field-unit', 'aria-hidden': 'true', text: unit })] : [])), note);
+  const error = (msg) => { wrap.classList.add('is-error'); note.textContent = msg; note.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); };
+  input.addEventListener('input', () => { wrap.classList.remove('is-error'); note.hidden = true; input.removeAttribute('aria-invalid'); });
+  const value = () => (/^\d{1,3}$/.test(input.value.trim()) ? Number(input.value.trim()) : null);
+  return { wrap, input, error, value };
+};
+
+/** A movement count on a past day, typed in afterwards (owner, 0.8.1; DECISIONS 59). It is marked
+ *  "added later" and never becomes part of "her usual" for A2. Saving one below the goal, or slower
+ *  than usual, still raises the alert, as a live count would. */
+function openLateSheet(n, key, back) {
+  const { goal, windowMinutes } = store.get().settings.kicks;
+  const rec = n.rec?.late ? n.rec : null;
+  const { form } = frame({ eyebrow: `${n.meal} · movements`, title: 'add later', nodeId: n.id, back });
+  form.append(el('p', { class: 'field-note', text: `Shown as added later. The live counter is for today.` }));
+  const time = timeField(rec?.startedAt);
+  time.wrap.querySelector('label').textContent = 'started';
+  const count = intField('sheet-count', `movements, up to ${goal}`, `of ${goal}`);
+  const mins = intField('sheet-mins', `minutes to reach ${goal}`, 'min');
+  if (rec) {
+    count.input.value = String(rec.count ?? 0);
+    if (rec.outcome === 'reached') mins.input.value = String(Math.max(1, Math.round((rec.endedAt - rec.startedAt) / 60000)));
+  }
+  const sync = () => { mins.wrap.hidden = count.value() !== goal; };
+  count.input.addEventListener('input', sync);
+  sync();
+  const memo = noteField(rec?.note);
+  form.append(time.wrap, count.wrap, mins.wrap, memo.wrap);
+
+  const save = el('button', { class: 'btn btn-filled', type: 'submit', text: 'save' });
+  const del = n.rec?.endedAt ? el('button', { class: 'btn btn-ghost', type: 'button', text: n.rec.late ? 'delete' : 'clear' }) : null;
+  form.append(el('div', { class: 'sheet-actions' }, ...[del, save].filter(Boolean)));
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!time.input.value) { time.error('Pick a time.'); return; }
+    const c = count.value();
+    if (c == null || c > goal) { count.error(`A whole number from 0 to ${goal}.`); return; }
+    const startedAt = stampFor(key, time.input.value);
+    let endedAt, outcome;
+    if (c === goal) {
+      const m = mins.value();
+      if (!m || m > windowMinutes) { mins.error(`A whole number from 1 to ${windowMinutes}.`); return; }
+      endedAt = startedAt + m * 60000; outcome = 'reached';
+    } else {
+      endedAt = startedAt + windowMinutes * 60000; outcome = 'window-expired';
+    }
+    const kicks = { late: true, enteredAt: Date.now(), startedAt, endedAt, taps: [], count: c, outcome, ...(memo.value() ? { note: memo.value() } : {}) };
+    store.updateDay(key, (d) => { d.meals[n.meal].kicks = kicks; });
+    closeSheet(n.id);
+    onCountEnded({ key, meal: n.meal, kicks });   // A1 below the goal, A2 slower than usual
+  });
+  del?.addEventListener('click', () => {
+    store.updateDay(key, (d) => { d.meals[n.meal].kicks = null; });
+    closeSheet(n.id);
+  });
+  time.input.focus();
 }
 
 /** An unfinished count (ended early) on today: count it again, or clear it. Finished counts stay as logged. */
