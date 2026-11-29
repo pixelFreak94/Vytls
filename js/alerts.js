@@ -96,13 +96,14 @@ const median = (xs) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-/** Minutes-to-goal of her completed counts that ended before `before`, newest first. */
+/** Minutes-to-goal of her completed counts that ended before `before`, newest first.
+ *  Late entries (typed in on a past day) are never part of "her usual" (DECISIONS 59). */
 function pastDurations(before) {
   const out = [];
   for (const day of Object.values(store.get().days)) {
     for (const meal of store.MEALS) {
       const k = day.meals?.[meal]?.kicks;
-      if (k?.outcome === 'reached' && k.endedAt < before) out.push({ end: k.endedAt, ms: k.endedAt - k.startedAt });
+      if (k?.outcome === 'reached' && !k.late && k.endedAt < before) out.push({ end: k.endedAt, ms: k.endedAt - k.startedAt });
     }
   }
   return out.sort((a, b) => b.end - a.end);
