@@ -81,7 +81,7 @@ icons/                app icons
 
 ```
 {
-  version: 3,
+  version: 4,
   settings: {
     startDate: "YYYY-MM-DD",
     lengthDays: 30,
@@ -99,9 +99,8 @@ icons/                app icons
       fasting: { value, at, fasted8h },
       meals: {
         breakfast | lunch | dinner: {
-          dish: "Chicken biryani",                  // optional name; v2
+          dishes: [{ name: "Chicken biryani", foods: ["rice, 1 cup", "chicken"] }],  // one or more; v4 (was dish + foods)
           note: "",                                 // optional; readings carry an optional note too
-          foods: ["rice, 1 cup", "chicken"],
           finishedAt,
           sugar: { value, at },
           kicks: { startedAt, taps: [timestamps], endedAt, outcome, leftAt },  // leftAt: she left a running count
@@ -160,7 +159,7 @@ Design: manual §28.10, state colours §28.8.
 
 - A 30-row grid for the current month, one row per day, seven cells: fasting, then sugar and movements for each meal. Arrows switch to earlier months.
 - Sugar cells show the number; amber when above target. Movement cells show minutes to reach 5; red for `window-expired`; grey for missing or incomplete.
-- Tapping a day opens that day's card over History. Its steps open right there and return to the card; empty entries can be filled in, logged ones on past days are locked (DECISIONS 32).
+- Tapping a day opens that day's card over History. Its steps open right there and return to the card; empty entries can be filled in; logged readings and counts on past days are locked, meals and snacks stay editable on any day (DECISIONS 32).
 - Trends: animated daily charts (fasting and after-meal average against the targets; minutes to the goal, with passed windows marked) and weekly averages, numbers only (DECISIONS 55). Built in `js/trends.js`.
 - A "foods before high readings" list: ingredients ranked by how often they appear in meals followed by an above-target reading, with the count shown beside how often each was eaten overall.
 

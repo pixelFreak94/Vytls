@@ -532,6 +532,21 @@ button.node-hit:focus-visible { outline: var(--focus-ring-w) solid var(--focus-r
 .name-list { display: grid; gap: var(--food-gap); }
 .name-item { gap: var(--sp-3); padding: var(--sp-1) 0; }
 .name-item .field-input { flex: 1 1 auto; min-width: 0; min-height: var(--hit-min); }
+.name-open {
+  flex: 1 1 auto; min-width: 0; min-height: var(--hit-min);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  padding: 0; border: 0; background: transparent; color: var(--t-primary); font: inherit; text-align: left;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.name-open:active { background: var(--raise-press); }
+.name-open:focus-visible { outline: var(--focus-ring-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.name-edit { flex: none; font-family: var(--font-mono); font-size: var(--fs-label); color: var(--t-secondary); }
+
+/* a meal's dishes: each a name and its own ingredients, split by a hairline (0.8.0) */
+.dishes { display: grid; gap: var(--sp-4); }
+.dish-block { display: grid; gap: var(--sp-3); }
+.dish-block + .dish-block { padding-top: var(--sp-4); border-top: var(--food-line-w) solid var(--g-edge); }
+.dish-add { justify-self: start; min-height: var(--hit-min); }
 
 /* ---- History's day card: steps open in place (0.6.0) ---- */
 button.day-card-row {
@@ -566,6 +581,9 @@ button.day-card-row:focus-visible { outline: var(--focus-ring-w) solid var(--foc
 .dc-unfinished { color: var(--t-secondary); }
 .dc-add { background: var(--food-chip-bg); color: var(--t-primary); }
 .dc-foods { margin: 0 0 var(--sp-2) var(--dc-part-w); padding-left: var(--sp-2); font-size: var(--fs-body-s); color: var(--t-secondary); overflow-wrap: anywhere; }
+button.dc-foods { display: block; width: calc(100% - var(--dc-part-w)); min-height: var(--hit-min); border: 0; background: transparent; font-family: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.dc-foods:active { background: var(--raise-press); }
+button.dc-foods:focus-visible { outline: var(--focus-ring-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
 /* ---- 0.6.2: same as yesterday, notes, settling values, the seventh entry ---- */
 .same-as { display: grid; justify-items: start; gap: var(--sp-1); text-align: left; min-height: var(--hit-min); padding-block: var(--sp-2); }

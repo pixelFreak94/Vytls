@@ -6,6 +6,7 @@ import * as store from './store.js';
 import { VERSION } from './app.js';
 import { enable, disable } from './audio.js';
 import { askAccount } from './signin.js';
+import { openNameSheet } from './today.js';
 
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -114,27 +115,18 @@ const group = (title, ...rows) => {
 };
 const line = (text) => el('p', { class: 'settings-line reveal-item', text });
 
-// ---- saved dishes and foods: rename (fixes it everywhere) or remove from the suggestions ----
-function nameList({ title, names, rename, forget, empty }) {
+// ---- saved dishes and foods: tap one to open a card to rename it (fixes it everywhere) or remove it from the suggestions ----
+function nameList({ title, names, open, empty }) {
   const box = el('div', { class: 'name-list reveal-item' });
   const paint = () => {
     const items = names();
     box.replaceChildren(el('p', { class: 'field-label', text: title }),
       items.length ? el('ul', { class: 'food-list' }, ...items.map((name) => {
-        const inp = el('input', {
-          class: 'field-input', type: 'text', 'aria-label': `rename ${name}`, autocomplete: 'off',
-          autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true', enterkeyhint: 'done',
-        });
-        inp.value = name;
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
-        inp.addEventListener('change', () => {
-          const to = store.foodName(inp.value);
-          if (!to) { inp.value = name; return; }
-          if (to !== name) { rename(name, to); paint(); }
-        });
-        const rm = el('button', { class: 'food-remove', type: 'button', 'aria-label': `remove ${name}`, text: '×' });
-        rm.addEventListener('click', () => { forget(name); paint(); });
-        return el('li', { class: 'food-item name-item' }, inp, rm);
+        const b = el('button', { class: 'name-open', type: 'button', 'aria-label': `edit ${name}` },
+          el('span', { class: 'food-name', text: name }),
+          el('span', { class: 'name-edit', 'aria-hidden': 'true', text: 'edit' }));
+        b.addEventListener('click', () => open(name, paint, b));
+        return el('li', { class: 'food-item name-item' }, b);
       })) : el('p', { class: 'settings-line', text: empty }));
   };
   paint();
@@ -187,14 +179,22 @@ export function renderSettings(bodyEl) {
       nameList({
         title: 'dishes', empty: 'none yet. a dish is saved when a meal with a name is finished.',
         names: () => store.get().dishes.map((x) => x.name),
-        rename: store.renameDish, forget: store.forgetDish,
+        open: (name, paint, from) => openNameSheet({
+          eyebrow: 'saved dish', name, foods: store.findDish(name)?.foods ?? [], returnTo: from,
+          onSave: (to, foods) => { if (to !== name) store.renameDish(name, to); store.setDishFoods(to, foods); paint(); },
+          onForget: () => { store.forgetDish(name); paint(); },
+        }),
       }),
       nameList({
         title: 'ingredients', empty: 'none yet.',
         names: () => [...new Set(store.get().foodHistory.map(store.foodName))],
-        rename: store.renameFood, forget: store.forgetFood,
+        open: (name, paint, from) => openNameSheet({
+          eyebrow: 'saved ingredient', name, returnTo: from,
+          onSave: (to) => { if (to !== name) store.renameFood(name, to); paint(); },
+          onForget: () => { store.forgetFood(name); paint(); },
+        }),
       }),
-      line('Renaming fixes it in every meal. × takes it out of the suggestions; meals already logged keep it.')),
+      line('Tap one to change it. A new name is fixed in every meal. Remove takes it out of the suggestions; meals already logged keep it.')),
     group('08 — this phone',
       line(store.isTestDevice() ? `signed in as ${store.account()} · test phone, backups off` : `signed in as ${store.account()}`),
       changeName),

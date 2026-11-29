@@ -35,11 +35,11 @@ One line per decision. When a decision changes, replace its line; do not keep th
 | 29 | 2026-11-16 | Auto-backup to GitHub is on hold | Conflicts with the Privacy rules (no health data in the repo, no network after loading); options put to the owner |
 | 30 | 2026-11-16 | Sound plays with the silent switch on; soundscape (pad, water, rare tones) pitched for the phone speaker | Owner's call; the manual's 55Hz bed was inaudible on iPhone |
 | 31 | 2026-11-16 | Updates install themselves via `sw.js`, swapping only when safe (app hidden or just opened, no count running, nothing typed) | Owner wants auto-update without corrupting data |
-| 32 | 2026-11-16 | Past days can be filled in where empty; entries already logged on a past day are locked. Today stays editable | Owner's call |
+| 32 | 2026-11-29 | Past days can be filled in where empty; readings and counts already logged on a past day are locked. Meals (time, dishes, ingredients) and snacks can be edited on any day. Today stays editable | Owner's call |
 | 33 | 2026-11-16 | Type: headings (day parts, room titles) in Bebas Neue, all caps, self-hosted; step names Sora regular, 7% lighter; status label tight under its step; all other text lowercase with tight letter-spacing | Owner's call |
 | 34 | 2026-11-16 | Foods are saved and shown with one capital letter; new entries use the iPhone keyboard's capitals and spelling correction | Owner's call; no offline dictionary, so spelling of older entries is not changed |
 | 35 | 2026-11-16 | Counter hierarchy: the count leads ("of 5" smaller and greyed), the tap surface second, the title and times small and quiet | Owner's call: one focal point |
-| 36 | 2026-11-16 | Past days in History stay locked once logged, overriding DEV_PLAN §7's "all editable" | Follows DECISIONS 32 |
+| 36 | 2026-11-29 | Past days in History follow DECISIONS 32: readings and counts locked once logged, meals and snacks editable | Follows DECISIONS 32 |
 | 37 | 2026-11-16 | The raise control (A3) also sits on the counter's finished screen | More cautious than the manual's minimum |
 | 38 | 2026-11-21 | Doctor report is a real PDF made on the phone in plain JavaScript (`js/pdf.js`, built-in Helvetica, no library) and handed to the share sheet; period and six include filters, all on by default | iPhone ignores the print command in a Home Screen app, so the print-sheet route did nothing; keeps the no-packages rule |
 | 39 | 2026-11-16 | Restore keeps the replaced data under `vytls.before-restore` and fills in any missing fields | A wrong file must never lose her readings |
@@ -60,3 +60,5 @@ One line per decision. When a decision changes, replace its line; do not keep th
 | 54 | 2026-11-19 | Meals and readings take an optional note; a meal can copy yesterday's dish and ingredients in one tap | Owner's call |
 | 55 | 2026-11-19 | History shows trends: animated daily sugar and minutes-to-goal charts with target lines, and weekly averages. Numbers only, no judging words | Owner's call; manual §28.11 |
 | 56 | 2026-11-21 | Snacks are logged in a meal's part of the day, with time and foods, whether or not the meal was logged; the 2-hour test time stays tied to the meal, and snacks before the test are shown beside its reading. Data shape v3 | Owner's request: food between meals and before a test must be on the record; the app logs, it does not re-time the test |
+| 57 | 2026-11-29 | A meal holds one or more dishes, each with its own ingredients; a dish is removed with ×, a whole meal is not deleted, and its meal slot never changes. The meal sheet is a draft: save keeps it, close leaves the meal as it was. Data shape v4 | Owner's request |
+| 58 | 2026-11-29 | Settings: tapping a saved dish or ingredient opens a card to rename it, change a dish's ingredients, or remove it. Report: the column switches sit folded under a filter button | Owner's request |

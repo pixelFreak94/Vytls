@@ -4,7 +4,7 @@
 
 const KEY = 'vytls';
 const CORRUPT_KEY = 'vytls.unreadable';   // a copy of data that would not parse, never deleted by the app
-export const DATA_VERSION = 3;
+export const DATA_VERSION = 4;
 export const MEALS = ['breakfast', 'lunch', 'dinner'];
 
 function defaults() {
@@ -59,6 +59,20 @@ const MIGRATIONS = {
       for (const meal of MEALS) { const m = day?.meals?.[meal]; if (m && !Array.isArray(m.snacks)) m.snacks = []; }
     }
     d.version = 3;
+    return d;
+  },
+  // 4: a meal holds a list of dishes, each with its own ingredients ({ name, foods }), in place of one dish name and one list
+  3: (d) => {
+    for (const day of Object.values(d.days ?? {})) {
+      for (const meal of MEALS) {
+        const m = day?.meals?.[meal];
+        if (!m || Array.isArray(m.dishes)) continue;
+        const name = m.dish ?? '', foods = Array.isArray(m.foods) ? m.foods : [];
+        m.dishes = name || foods.length ? [{ name, foods }] : [];
+        delete m.dish; delete m.foods;
+      }
+    }
+    d.version = 4;
     return d;
   },
 };
@@ -178,7 +192,7 @@ export function monthKeys(month) {
 }
 
 function emptyDay() {
-  const meal = () => ({ dish: '', foods: [], finishedAt: null, sugar: null, kicks: null, snacks: [] });
+  const meal = () => ({ dishes: [], finishedAt: null, sugar: null, kicks: null, snacks: [] });
   return { fasting: null, meals: { breakfast: meal(), lunch: meal(), dinner: meal() } };
 }
 
@@ -191,6 +205,27 @@ export function updateDay(key, fn) {
     if (!d.days[key]) d.days[key] = emptyDay();
     fn(d.days[key]);
   });
+}
+
+/** A meal's dishes ({ name, foods }); an empty list if none. */
+export function dishesOf(m) { return m?.dishes ?? []; }
+
+/** Every ingredient in a meal, each once, across all its dishes. */
+export function mealFoods(m) {
+  const seen = new Set();
+  return dishesOf(m).flatMap((x) => x.foods ?? []).filter((f) => {
+    const k = foodName(f).toLowerCase();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** A meal as one line: "Chicken biryani: Rice, Chicken · Raita: Yogurt". sep joins ingredients. */
+export function mealText(m, sep = ', ') {
+  return dishesOf(m)
+    .map((x) => [foodName(x.name), (x.foods ?? []).map(foodName).filter(Boolean).join(sep)].filter(Boolean).join(': '))
+    .filter(Boolean).join(' · ');
 }
 
 /** A meal's snacks in time order (eaten after the meal, before the next one). */
@@ -246,7 +281,7 @@ export function renameFood(from, to) {
     for (const dish of d.dishes) dish.foods = fix(dish.foods);
     for (const day of Object.values(d.days)) for (const meal of MEALS) {
       const m = day.meals?.[meal];
-      if (m?.foods) m.foods = fix(m.foods);
+      for (const x of m?.dishes ?? []) x.foods = fix(x.foods ?? []);
       for (const x of m?.snacks ?? []) x.foods = fix(x.foods ?? []);
     }
   });
@@ -282,8 +317,15 @@ export function renameDish(from, to) {
     const keep = d.dishes.find((x) => same(x.name, from));
     d.dishes = d.dishes.filter((x) => !same(x.name, from) && !same(x.name, t));
     if (keep) d.dishes.unshift({ name: t, foods: keep.foods });
-    for (const day of Object.values(d.days)) for (const meal of MEALS) { const m = day.meals?.[meal]; if (m?.dish && same(m.dish, from)) m.dish = t; }
+    for (const day of Object.values(d.days)) for (const meal of MEALS) {
+      for (const x of day.meals?.[meal]?.dishes ?? []) if (x.name && same(x.name, from)) x.name = t;
+    }
   });
+}
+
+/** Change the ingredients a saved dish brings back. Meals already logged keep theirs. */
+export function setDishFoods(name, foods) {
+  return update((d) => { const x = d.dishes.find((y) => same(y.name, name)); if (x) x.foods = [...foods]; });
 }
 
 /** Take a dish out of the saved list. Meals already logged keep their name. */

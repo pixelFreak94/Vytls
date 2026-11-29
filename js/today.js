@@ -98,9 +98,7 @@ function labelFor(n) {
   if (n.kind === 'fasting') return n.done ? hhmm(n.rec.at) : 'not logged';
   if (n.kind === 'snack') return [hhmm(n.rec.at), snackWhat(n.rec)].filter(Boolean).join(' · ');
   if (n.kind === 'meal') {
-    const dish = store.foodName(n.rec.dish);
-    const foods = n.rec.foods?.length ? n.rec.foods.map(store.foodName).join(', ') : '';
-    const what = dish && foods ? `${dish}: ${foods}` : dish || foods;
+    const what = store.mealText(n.rec);
     return (n.done ? `finished ${hhmm(n.rec.finishedAt)}` : 'not logged') + (what ? ` · ${what}` : '');
   }
   if (n.kind === 'kicks') {
@@ -119,8 +117,8 @@ function labelFor(n) {
 const TITLES = { fasting: 'sugar', meal: 'meal', kicks: 'movements', sugar: 'sugar', snack: 'snack' };
 
 // ---- which day is shown ----------------------------------------------------
-// Today by default. Past days can be opened to fill in what was missed; anything already
-// logged on a past day is locked (owner's call). Today's entries stay editable.
+// Today by default. Past days can be opened to fill in what was missed; readings and counts
+// already logged on a past day are locked (owner's call). Meals and snacks stay editable on any day (0.8.0).
 let viewKey = null;
 const shownKey = () => viewKey ?? store.todayKey();
 /** Show a given day on Today (History's day tap uses this). */
@@ -179,7 +177,7 @@ function nodeRow(n, state) {
       el('span', { class: 'label label--legible', text: labelFor(n) })),
     valueChip(n),
   ];
-  const locked = isPast() && n.done;      // past entries are kept as logged
+  const locked = isPast() && n.done && !editableAnyDay(n);   // past readings are kept as logged
   const tappable = canTap(n, shownKey());
   const hit = tappable
     ? el('button', { class: 'node-hit', type: 'button', 'data-node': n.id }, ...inner)
@@ -200,8 +198,11 @@ function nodeRow(n, state) {
 
 /** Whether a step can be opened. Past entries are kept once logged (DECISIONS 32). Movements are
  *  counted live, so only today: an open step, a running count, or an unfinished one (counted again). */
+const editableAnyDay = (n) => n.kind === 'meal' || n.kind === 'snack';
+
 function canTap(n, key) {
   const past = key < store.todayKey();
+  if (editableAnyDay(n)) return true;   // a wrong dish or time can be fixed on any day (owner, 0.8.0)
   if (n.kind === 'kicks') return !past && (!n.done || n.rec?.outcome === 'ended-early');
   return !(past && n.done);
 }
@@ -449,10 +450,15 @@ export function openDaySheet(key, { returnTo } = {}) {
     rows.push(el('div', { class: 'dc-row' }, el('h3', { class: 'day-card-head', text: meal }),
       cell(mealN, meal), cell(sugarN, meal), cell(kicksN, meal)));
     const m = mealN.rec;
-    const what = [store.foodName(m.dish), (m.foods ?? []).map(store.foodName).join(', ')].filter(Boolean).join(': ');
+    const what = store.mealText(m);
     if (what) rows.push(el('p', { class: 'dc-foods', text: what }));
     for (const x of store.snacksOf(m)) {
-      rows.push(el('p', { class: 'dc-foods dc-snack', text: `snack ${hhmm(x.at)} · ${snackWhat(x)}${x.note ? ` (${x.note})` : ''}` }));
+      const text = `snack ${hhmm(x.at)} · ${snackWhat(x)}${x.note ? ` (${x.note})` : ''}`;
+      if (!store.canLog()) { rows.push(el('p', { class: 'dc-foods dc-snack', text })); continue; }
+      // a snack opens to be fixed, on any day (owner, 0.8.0)
+      const b = el('button', { class: 'dc-foods dc-snack is-tappable', type: 'button', text });
+      b.addEventListener('click', () => open({ id: `${meal}-snack-${x.at}`, kind: 'snack', meal, done: true, rec: x }));
+      rows.push(b);
     }
     for (const note of [m.note, sugarN.rec?.note]) if (note) rows.push(el('p', { class: 'dc-foods dc-note', text: note }));
   });
@@ -588,14 +594,14 @@ function openReadingSheet(n, key, back) {
   input.focus();
 }
 
-/** The ingredient list for one meal: add field, suggestions from past foods, the added foods with remove. */
-function foodsField(key, meal, local = null) {
-  // local: a list held by the sheet until it is saved (a snack); otherwise the meal's own foods
-  const current = () => local ?? store.getDay(key).meals[meal].foods ?? [];
-  const push = (f) => { if (local) local.push(f); else store.updateDay(key, (d) => { d.meals[meal].foods.push(f); }); };
-  const drop = (i) => { if (local) local.splice(i, 1); else store.updateDay(key, (d) => { d.meals[meal].foods.splice(i, 1); }); };
+/** An ingredient list: add field, suggestions from past foods, the added foods with remove.
+ *  items is held by the sheet and saved with it; id keeps each field's label paired when there are several. */
+function foodsField(items, id = 'sheet-food') {
+  const current = () => items;
+  const push = (f) => items.push(f);
+  const drop = (i) => items.splice(i, 1);
   const input = el('input', {
-    class: 'field-input', id: 'sheet-food', type: 'text', enterkeyhint: 'done',
+    class: 'field-input', id, type: 'text', enterkeyhint: 'done',
     // the iPhone keyboard capitalises and corrects spelling as she types
     placeholder: 'Rice, 1 cup', autocomplete: 'off', autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true',
   });
@@ -603,7 +609,7 @@ function foodsField(key, meal, local = null) {
   const sugg = el('div', { class: 'food-suggest', role: 'group', 'aria-label': 'suggestions' });
   const list = el('ul', { class: 'food-list' });
   const wrap = el('div', { class: 'field foods' },
-    el('label', { class: 'field-label', for: 'sheet-food', text: 'ingredients' }),
+    el('label', { class: 'field-label', for: id, text: 'ingredients' }),
     el('div', { class: 'field-row food-row' }, input, add), sugg, list);
 
   const addFood = (raw) => {
@@ -661,25 +667,37 @@ function openUnfinishedSheet(n, key, back) {
   again.focus();
 }
 
-/** The dish name for one meal. A name she has used before brings back its ingredients. */
-function dishField(key, meal, onPick) {
+const blankDish = () => ({ name: '', foods: [] });
+
+/** One dish in a meal: its name (a saved name brings back its ingredients) and its own ingredients.
+ *  dish is the sheet's draft; nothing is saved until the sheet is. */
+function dishBlock(dish, i, { removable, onRemove }) {
+  const id = `sheet-dish-${i}`;
   const input = el('input', {
-    class: 'field-input', id: 'sheet-dish', type: 'text', enterkeyhint: 'done',
+    class: 'field-input', id, type: 'text', enterkeyhint: 'done',
     placeholder: 'Chicken biryani', autocomplete: 'off', autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true',
   });
-  input.value = store.foodName(store.getDay(key).meals[meal].dish);
+  input.value = store.foodName(dish.name);
+  const rm = removable
+    ? el('button', { class: 'food-remove', type: 'button', 'aria-label': `remove ${store.foodName(dish.name) || 'this dish'}`, text: '×' })
+    : null;
+  rm?.addEventListener('click', onRemove);
   const sugg = el('div', { class: 'food-suggest', role: 'group', 'aria-label': 'saved dishes' });
-  const wrap = el('div', { class: 'field foods' },
-    el('label', { class: 'field-label', for: 'sheet-dish', text: 'dish' }),
-    el('div', { class: 'field-row food-row' }, input), sugg);
+  const foods = foodsField(dish.foods, `sheet-food-${i}`);
+  const wrap = el('div', { class: 'dish-block' },
+    el('div', { class: 'field foods' },
+      el('label', { class: 'field-label', for: id, text: 'dish' }),
+      el('div', { class: 'field-row food-row' }, input, ...(rm ? [rm] : [])), sugg),
+    foods.wrap);
 
   const commit = () => {
     const name = store.foodName(input.value);
     input.value = name;
-    if (name === store.foodName(store.getDay(key).meals[meal].dish)) return;
-    store.updateDay(key, (d) => { d.meals[meal].dish = name; });
+    if (name === store.foodName(dish.name)) return;
+    dish.name = name;
+    rm?.setAttribute('aria-label', `remove ${name || 'this dish'}`);
     const saved = store.findDish(name);
-    if (saved) onPick(saved);
+    if (saved) for (const f of saved.foods) foods.add(f);   // ones already listed stay once
     paint();
   };
   const paint = () => {
@@ -697,39 +715,61 @@ function dishField(key, meal, onPick) {
   input.addEventListener('change', commit);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); } });
   paint();
-  /** Set the name without bringing back a saved dish's ingredients (used by "same as yesterday"). */
-  const set = (name) => { input.value = store.foodName(name); store.updateDay(key, (d) => { d.meals[meal].dish = input.value; }); paint(); };
-  return { wrap, commit, set };
+  /** Take in whatever is typed but not yet added, before saving. */
+  const flush = () => { commit(); if (foods.input.value.trim()) foods.add(foods.input.value); };
+  return { wrap, flush, input };
 }
 
+/** A meal: its time, one or more dishes, each with its ingredients, and a note. Works as a draft:
+ *  save keeps it, close leaves the meal as it was. Editable on any day (owner, 0.8.0). */
 function openMealSheet(n, key, back) {
   const editing = n.done;
   const { form } = frame({ eyebrow: n.meal, title: 'meal', nodeId: n.id, back });
 
   const time = timeField(n.rec.finishedAt);
-  const foods = foodsField(key, n.meal);
-  // a saved dish brings back its ingredients; ones already in the meal stay once
-  const dish = dishField(key, n.meal, (saved) => {
-    for (const f of saved.foods) foods.add(f);
+  const draft = structuredClone(store.dishesOf(n.rec));
+  if (!draft.length) draft.push(blankDish());
+  const box = el('div', { class: 'dishes' });
+  let blocks = [];
+  const paint = () => {
+    blocks = draft.map((d, i) => dishBlock(d, i, {
+      // × takes a dish out, the same as an ingredient; the last empty one stays as the place to type
+      removable: draft.length > 1 || !!d.name || d.foods.length > 0,
+      onRemove: () => {
+        blocks.forEach((b) => b.flush());
+        draft.splice(i, 1);
+        if (!draft.length) draft.push(blankDish());
+        paint();
+      },
+    }));
+    box.replaceChildren(...blocks.map((b) => b.wrap));
+  };
+  paint();
+  const addDish = el('button', { class: 'btn btn-ghost dish-add', type: 'button', text: '+ add another dish' });
+  addDish.addEventListener('click', () => {
+    blocks.forEach((b) => b.flush());
+    draft.push(blankDish());
+    paint();
+    blocks.at(-1).input.focus();
   });
   const memo = noteField(n.rec.note);
-  memo.input.addEventListener('change', () => store.updateDay(key, (d) => { d.meals[n.meal].note = memo.value(); }));
 
-  // one tap repeats yesterday's dish and ingredients for this meal, while this one is still empty
+  // one tap repeats yesterday's dishes for this meal, while this one is still empty
   const prev = store.getDay(store.addDays(key, -1)).meals[n.meal];
-  const cur = store.getDay(key).meals[n.meal];
-  const prevWhat = [store.foodName(prev.dish), (prev.foods ?? []).map(store.foodName).join(', ')].filter(Boolean).join(': ');
-  if (prevWhat && !cur.dish && !(cur.foods ?? []).length) {
+  const prevWhat = store.mealText(prev);
+  const empty = () => draft.every((d) => !d.name && !d.foods.length);
+  if (prevWhat && empty()) {
     const same = el('button', { class: 'btn btn-ghost same-as', type: 'button' },
       el('span', { text: 'same as yesterday' }), el('span', { class: 'same-as-what', text: prevWhat }));
     same.addEventListener('click', () => {
-      if (prev.dish) dish.set(prev.dish);
-      for (const f of prev.foods ?? []) foods.add(f);
+      draft.splice(0, draft.length, ...structuredClone(store.dishesOf(prev)));
+      for (const f of store.mealFoods(prev)) store.noteFood(f);
+      paint();
       same.remove();
     });
     form.append(same);
   }
-  form.append(time.wrap, dish.wrap, foods.wrap, memo.wrap);
+  form.append(time.wrap, box, addDish, memo.wrap);
 
   const save = el('button', { class: 'btn btn-filled', type: 'submit', text: editing ? 'save' : 'meal finished' });
   const clear = editing ? el('button', { class: 'btn btn-ghost', type: 'button', text: 'clear' }) : null;
@@ -738,18 +778,62 @@ function openMealSheet(n, key, back) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!time.input.value) { time.error('Pick a time.'); return; }
-    dish.commit();
+    blocks.forEach((b) => b.flush());
+    const dishes = draft
+      .map((d) => ({ name: store.foodName(d.name), foods: [...d.foods] }))
+      .filter((d) => d.name || d.foods.length);
     const at = stampFor(key, time.input.value);
-    store.updateDay(key, (d) => { d.meals[n.meal].finishedAt = at; d.meals[n.meal].note = memo.value(); });
-    // remember the dish with this meal's ingredients, so typing its name brings them back
-    const m = store.getDay(key).meals[n.meal];
-    if (m.dish && m.foods.length) store.noteDish(m.dish, m.foods);
+    store.updateDay(key, (d) => {
+      const m = d.meals[n.meal];
+      m.dishes = dishes; m.finishedAt = at; m.note = memo.value();
+      delete m.dish; delete m.foods;
+    });
+    // remember each named dish with its ingredients, so typing its name brings them back
+    for (const d of dishes) if (d.name && d.foods.length) store.noteDish(d.name, d.foods);
     closeSheet(n.id);
   });
   clear?.addEventListener('click', () => {
     store.updateDay(key, (d) => { d.meals[n.meal].finishedAt = null; });
     closeSheet(n.id);
   });
+  save.focus();
+}
+
+/** A saved dish or ingredient from Settings: rename it, change a dish's ingredients, or remove it
+ *  from the suggestions. The same card as a step's sheet (owner, 0.8.0). */
+export function openNameSheet({ eyebrow, name, foods = null, onSave, onForget, returnTo }) {
+  const { form } = frame({ eyebrow, title: name, nodeId: returnTo });
+  const input = el('input', {
+    class: 'field-input', id: 'sheet-name', type: 'text', enterkeyhint: 'done',
+    autocomplete: 'off', autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true',
+  });
+  input.value = name;
+  const note = el('p', { class: 'field-note', role: 'status', hidden: true });
+  const wrap = el('div', { class: 'field' },
+    el('label', { class: 'field-label', for: 'sheet-name', text: 'name' }),
+    el('div', { class: 'field-row' }, input), note);
+  input.addEventListener('input', () => { wrap.classList.remove('is-error'); note.hidden = true; });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+  form.append(wrap);
+  const list = foods ? [...foods] : null;
+  const ff = list ? foodsField(list) : null;
+  if (ff) form.append(ff.wrap);
+  form.append(el('p', { class: 'field-note', text: list
+    ? 'A new name is fixed in every meal. Ingredients changed here are what the name brings back; meals already logged keep theirs.'
+    : 'A new name is fixed in every meal.' }));
+
+  const save = el('button', { class: 'btn btn-filled', type: 'submit', text: 'save' });
+  const del = el('button', { class: 'btn btn-ghost', type: 'button', text: 'remove' });
+  form.append(el('div', { class: 'sheet-actions' }, del, save));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (ff?.input.value.trim()) ff.add(ff.input.value);
+    const to = store.foodName(input.value);
+    if (!to) { wrap.classList.add('is-error'); note.textContent = 'Type a name.'; note.hidden = false; input.focus(); return; }
+    onSave(to, list);
+    closeSheet(returnTo);
+  });
+  del.addEventListener('click', () => { onForget(); closeSheet(returnTo); });
   save.focus();
 }
 
@@ -760,7 +844,7 @@ function openSnackSheet(n, key, back) {
   const { form } = frame({ eyebrow: `after ${n.meal}`, title: 'snack', nodeId: n.id, back });
   const list = [...(n.rec?.foods ?? [])];
   const time = timeField(n.rec?.at);
-  const foods = foodsField(key, n.meal, list);
+  const foods = foodsField(list);
   const memo = noteField(n.rec?.note);
   const note = el('p', { class: 'field-note', role: 'status', hidden: true });
   form.append(time.wrap, foods.wrap, note, memo.wrap);

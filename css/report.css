@@ -23,6 +23,7 @@
 .rp-dates { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .rp-dates[hidden] { display: none; }
 .rp-toggles { display: grid; gap: 0; }
+.rp-toggles[hidden] { display: none; }
 .rp-confirm {
   display: grid; gap: var(--sp-3); padding: var(--sp-4);
   border: 1px solid var(--g-hair); border-radius: var(--r-card); background: var(--g-card);

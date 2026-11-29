@@ -88,7 +88,7 @@ function foodsBeforeAbove(s) {
     for (const meal of store.MEALS) {
       const m = day.meals?.[meal];
       // snacks eaten before the test count as part of what preceded the reading
-      const eaten = [...(m?.foods ?? []), ...store.snacksBeforeTest(m).flatMap((x) => x.foods ?? [])];
+      const eaten = [...store.mealFoods(m), ...store.snacksBeforeTest(m).flatMap((x) => x.foods ?? [])];
       if (!eaten.length) continue;
       const above = m.sugar && m.sugar.value > s.targets.afterMeal;
       const seen = new Set();

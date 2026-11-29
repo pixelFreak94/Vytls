@@ -88,17 +88,16 @@ function dayFacts(key) {
       sugar: x?.sugar?.value ?? null,
       move: moveText(x?.kicks),
       outcome: x?.kicks?.startedAt ? (x.kicks.endedAt ? x.kicks.outcome : 'ended-early') : null,
-      dish: store.foodName(x?.dish),
       note: [x?.note, x?.sugar?.note].filter(Boolean).join('; '),
-      foods: (x?.foods ?? []).map(store.foodName).filter(Boolean),
+      what: store.mealText(x, '; '),
       snacks: store.snacksOf(x).map((s) => `snack ${hhmmOf(s.at)}: ${(s.foods ?? []).map(store.foodName).join('; ')}${s.note ? ` (note: ${s.note})` : ''}`),
     };
   }
   return f;
 }
 
-/** A meal's foods as one line; the dish name leads ("Chicken biryani: Rice; Chicken"). */
-const foodText = (m) => [[[m.dish, m.foods.join('; ')].filter(Boolean).join(': '), m.note ? `(note: ${m.note})` : ''].filter(Boolean).join(' '), ...m.snacks].filter(Boolean).join(' · ');
+/** A meal's foods as one line; each dish name leads its ingredients ("Chicken biryani: Rice; Chicken · Raita: Yogurt"). */
+const foodText = (m) => [[m.what, m.note ? `(note: ${m.note})` : ''].filter(Boolean).join(' '), ...m.snacks].filter(Boolean).join(' · ');
 
 const alertsIn = (keys) => {
   const set = new Set(keys);
@@ -291,19 +290,32 @@ export function renderReport(body) {
   fromIn.addEventListener('change', onDate);
   toIn.addEventListener('change', onDate);
 
-  const toggles = el('div', { class: 'rp-toggles' });
+  // the column switches sit folded under one button (owner, 0.8.0)
+  const toggles = el('div', { class: 'rp-toggles', id: 'rp-toggles', hidden: true });
+  const filterBtn = el('button', { class: 'btn btn-ghost rp-btn rp-filter', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'rp-toggles' });
+  const filterText = () => {
+    const n = FILTERS.filter(([id]) => state.on[id]).length;
+    filterBtn.textContent = `filter · ${n} of ${FILTERS.length}`;
+  };
+  filterBtn.addEventListener('click', () => {
+    toggles.hidden = !toggles.hidden;
+    filterBtn.setAttribute('aria-expanded', String(!toggles.hidden));
+  });
   for (const [id, label] of FILTERS) {
     const btn = el('button', { class: 'toggle is-live', type: 'button', role: 'switch', 'aria-label': label, 'aria-checked': String(state.on[id]) });
     const txt = el('span', { class: 'toggle-value', text: label });
     const flip = () => {
       state.on[id] = !state.on[id];
       btn.setAttribute('aria-checked', String(state.on[id]));
+      filterText();
       paint();
     };
     btn.addEventListener('click', flip);
     txt.addEventListener('click', flip);
     toggles.append(el('div', { class: 'toggle-row' }, btn, txt));
   }
+
+  filterText();
 
   const status = el('p', { class: 'rp-status', role: 'status' });
   const pdfBtn = el('button', { class: 'btn btn-filled rp-btn', type: 'button', text: 'export pdf' });
@@ -323,7 +335,7 @@ export function renderReport(body) {
 
   root.append(el('section', { class: 'rp-section' },
     el('h2', { class: 'rp-h', text: 'doctor report' }),
-    select, dates, toggles,
+    select, dates, el('div', { class: 'rp-row' }, filterBtn), toggles,
     el('div', { class: 'rp-row' }, pdfBtn, csvBtn),
     el('p', { class: 'rp-note', text: 'export pdf opens the share sheet. choose save to files, or send it.' }),
     status, preview));
